@@ -1,7 +1,21 @@
 import mongoose from 'mongoose';
 import validator from 'validator';
+import bcrypt from 'bcrypt';
 
-const UserSchema = new mongoose.Schema(
+interface IUser {
+    handle: string;
+    email: string;
+    password: string;
+    pfp: string;
+}
+
+interface IUserMethods {
+    comparePassword(candidate: string): Promise<boolean>;
+}
+
+type UserModel = mongoose.Model<IUser, {}, IUserMethods>;
+
+const UserSchema = new mongoose.Schema<IUser, UserModel, IUserMethods>(
     {
         handle: {
             type: String,
@@ -12,7 +26,7 @@ const UserSchema = new mongoose.Schema(
             maxlength: 30,
             validate: [
                 (v: string) => /^[a-zA-Z0-9_]+$/.test(v),
-                'Handle can only contain letters, numbers and underscores',
+                'Handle can only contain letters, numbers, and underscores',
             ],
         },
         email: {
@@ -26,6 +40,7 @@ const UserSchema = new mongoose.Schema(
         password: {
             type: String,
             required: true,
+            select: false,
         },
         // TODO: revisit the default for pfp
         pfp: {
@@ -40,5 +55,16 @@ const UserSchema = new mongoose.Schema(
     { timestamps: true },
 );
 
-const User = mongoose.model('User', UserSchema);
+UserSchema.pre('save', async function () {
+    if (!this.isModified('password')) return;
+    this.password = await bcrypt.hash(this.password, 10);
+});
+
+UserSchema.methods.comparePassword = async function comparePassword(
+    candidate: string,
+): Promise<boolean> {
+    return bcrypt.compare(candidate, this.password);
+};
+
+const User = mongoose.model<IUser, UserModel>('User', UserSchema);
 export default User;
