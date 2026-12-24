@@ -1,27 +1,9 @@
 import mongoose from 'mongoose';
 
-const ReactionSchema = new mongoose.Schema(
-    {
-        emoji: {
-            type: String,
-            required: true,
-        },
-        users: [
-            {
-                type: mongoose.Schema.Types.ObjectId,
-                ref: 'User',
-            },
-        ],
-    },
-    { _id: false },
-);
-
 // Inline mentions can be users, files or saved snippets
 const MENTION_KINDS = ['User', 'File', 'Snippet'] as const;
 // Attachments can only be files or saved snippets
 const ATTACHMENT_KINDS = ['File', 'Snippet'] as const;
-type RefKind = (typeof MENTION_KINDS)[number];
-type Ref = { kind: RefKind; target: mongoose.Types.ObjectId };
 
 // A bare ObjectId doesn't say which collection it belongs to, so each
 // mention/attachment stores a pair:
@@ -62,6 +44,26 @@ const AttachmentSchema = new mongoose.Schema(
     { _id: false },
 );
 
+const ReactionSchema = new mongoose.Schema(
+    {
+        emoji: {
+            type: String,
+            required: true,
+        },
+        users: [
+            {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: 'User',
+            },
+        ],
+    },
+    { _id: false },
+);
+
+type Reaction = {
+    emoji: string;
+    users: mongoose.Types.ObjectId[];
+};
 type MentionRef = {
     kind: (typeof MENTION_KINDS)[number];
     target: mongoose.Types.ObjectId;
@@ -70,7 +72,6 @@ type AttachmentRef = {
     kind: (typeof ATTACHMENT_KINDS)[number];
     target: mongoose.Types.ObjectId;
 };
-type Reaction = { emoji: string; users: mongoose.Types.ObjectId[] };
 
 interface IMessage {
     content?: string;
@@ -85,7 +86,6 @@ interface IMessage {
 }
 
 type MessageDoc = mongoose.HydratedDocument<IMessage>;
-
 const MessageSchema = new mongoose.Schema<IMessage>(
     {
         content: {
@@ -133,6 +133,9 @@ const MessageSchema = new mongoose.Schema<IMessage>(
 // TODO: move somewhere better
 // TODO: Cover more than just save and create
 
+type RefKind = (typeof MENTION_KINDS)[number];
+type Ref = { kind: RefKind; target: mongoose.Types.ObjectId };
+
 // Users, files, and snippets referenced must belong to the message's conversation
 async function allInConversation(
     conversationId: mongoose.Types.ObjectId,
@@ -153,7 +156,7 @@ async function allInConversation(
         userIds.length
             ? mongoose.model('Conversation').countDocuments({
                   _id: conversationId,
-                  members: { $all: userIds },
+                  'members.user': { $all: userIds },
               })
             : 1,
         fileIds.length
@@ -190,6 +193,18 @@ MessageSchema.path('attachments').validate(async function (
 ) {
     return allInConversation(this.conversationId, attachments);
 }, 'Attachments must be files or snippets of the same conversation');
+
+MessageSchema.path('repliedTo').validate(async function (
+    this: MessageDoc,
+    repliedTo: mongoose.Types.ObjectId | null,
+) {
+    if (!repliedTo) return true;
+    const match = await mongoose.model('Message').exists({
+        _id: repliedTo,
+        conversationId: this.conversationId,
+    });
+    return match !== null;
+}, 'You can only reply to a message in the same conversation');
 
 const Message = mongoose.model('Message', MessageSchema);
 export default Message;

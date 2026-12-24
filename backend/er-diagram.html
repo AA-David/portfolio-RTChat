@@ -34,8 +34,9 @@
   svg#stage { position: fixed; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; }
   svg#stage.panning { cursor: grabbing; }
   .entity { cursor: default; }
-  .entity .box { fill: var(--card); stroke: var(--border); stroke-width: 1.5; }
-  .entity.embedded .box { stroke-dasharray: 6 4; }
+  .entity .box { fill: var(--card); }
+  .entity .outline { fill: none; stroke: var(--border); stroke-width: 1.5; pointer-events: none; }
+  .entity.embedded .outline { stroke: var(--banner); stroke-dasharray: 6 4; }
   .entity text { fill: var(--text); font-size: 13px; }
   .entity .title { font-size: 15px; font-weight: 700; fill: #fff; }
   .entity .sub { font-size: 10px; fill: rgba(255,255,255,.8); }
@@ -47,7 +48,7 @@
   .entity .req { fill: var(--hl); font-weight: 700; }
   .entity .rowline { stroke: var(--grid); stroke-width: 1; }
   .entity.dim { opacity: .3; }
-  .entity.focus .box { stroke: var(--hl); stroke-width: 2.5; }
+  .entity.focus .outline { stroke: var(--hl); stroke-width: 2.5; }
   .rel { fill: none; stroke: var(--line); stroke-width: 1.6; opacity: .85; stroke-linejoin: miter; }
   .rel.poly { stroke-dasharray: 7 5; }
   .rel.embed { stroke-width: 2.4; }
@@ -133,72 +134,83 @@ const ID = ['_id', 'ObjectId', ['pk'], 'Auto-generated'];
 const G = 12, W = 360, HEAD = 36, ROW = 24;
 
 const ENTITIES = {
-  User: { x: 0, y: 0, hue: 215, sub: 'collection', fields: [
+  User: { x: 120, y: -24, hue: 215, sub: 'collection', fields: [
     ID,
-    ['handle', 'String', ['req'], 'unique · trim · length 3–30'],
+    ['handle', 'String', ['req'], 'unique · trim · length 3–30 · letters, numbers and underscores only'],
     ['email', 'String', ['req'], 'unique · lowercase · trim · validated with validator.isEmail'],
-    ['password', 'String', ['req']],
-    ['pfp', 'String', [], "default ''  (TODO: revisit default)"],
+    ['password', 'String', ['req'], 'bcrypt hash, set by a pre-save hook · select: false'],
+    ['pfp', 'String', [], "default '' · otherwise must be a URL (TODO: revisit default)"],
     ...TS,
   ]},
-  Conversation: { x: 600, y: 0, hue: 160, sub: 'collection', fields: [
+  Conversation: { x: 1080, y: 24, hue: 160, sub: 'collection', fields: [
     ID,
-    ['members', '[ObjectId → User]', ['fk', 'req'], 'Array of User refs. No type field: DM vs group is inferred from member count'],
-    ['title', 'String', [], "trim · max 100 · default ''"],
-    ['icon', 'String', [], "default ''"],
+    ['owner', 'ObjectId → User', ['fk', 'req'], 'Must also be one of the members'],
+    ['members', '[Member]', ['emb', 'req'], 'Embedded subdocuments · at least 2. No type field: DM vs group is inferred from member count'],
+    ['title', 'String', [], "trim · max 100 · default '' (TODO: revisit default)"],
+    ['icon', 'String', [], "default '' (TODO: revisit default)"],
     ...TS,
   ]},
-  Message: { x: 600, y: 312, hue: 265, sub: 'collection', fields: [
+  Member: { x: 1560, y: 48, hue: 160, embedded: true, sub: 'embedded in Conversation · no _id', fields: [
+    ['user', 'ObjectId → User', ['fk', 'req']],
+    ['role', "'admin' | 'member'", ['req'], "enum · default 'member'. The owner is stored separately on Conversation"],
+  ]},
+  Message: { x: 600, y: 336, hue: 265, sub: 'collection', fields: [
     ID,
-    ['content', 'String', ['req'], 'trim · max 4000'],
+    ['content', 'String', [], 'trim · max 4000 · required when there are no attachments'],
     ['author', 'ObjectId → User', ['fk', 'req']],
     ['conversationId', 'ObjectId → Conversation', ['fk', 'req'], 'indexed'],
     ['repliedTo', 'ObjectId → Message', ['fk'], 'default null · threaded replies (self reference)'],
     ['edited', 'Boolean', ['req'], 'default false · true once the message has been edited'],
+    ['deleted', 'Boolean', ['req'], 'default false · tombstone delete'],
     ['reactions', '[Reaction]', ['emb'], 'Embedded subdocuments'],
     ['mentions', '[Mention]', ['emb'], 'Inline @mentions. Validated: users must be conversation members, files/snippets must belong to the same conversation'],
     ['attachments', '[Attachment]', ['emb'], 'Validated: files/snippets must belong to the same conversation'],
     ...TS,
   ]},
-  Reaction: { x: 0, y: 336, hue: 265, embedded: true, sub: 'embedded in Message · no _id', fields: [
+  Reaction: { x: 120, y: 504, hue: 265, embedded: true, sub: 'embedded in Message · no _id', fields: [
     ['emoji', 'String', ['req']],
     ['users', '[ObjectId → User]', ['fk'], 'Users who reacted with this emoji'],
   ]},
-  Mention: { x: 0, y: 552, hue: 265, embedded: true, sub: 'embedded in Message · no _id', fields: [
+  Mention: { x: 120, y: 696, hue: 265, embedded: true, sub: 'embedded in Message · no _id', fields: [
     ['kind', "'User' | 'File' | 'Snippet'", ['req'], 'enum. Tells Mongoose which collection `target` lives in'],
     ['target', 'ObjectId', ['fk', 'req'], 'refPath: mentions.kind. Stored by id so renames never break mentions'],
   ]},
-  Attachment: { x: 1200, y: 504, hue: 265, embedded: true, sub: 'embedded in Message · no _id', fields: [
+  Attachment: { x: 1560, y: 792, hue: 265, embedded: true, sub: 'embedded in Message · no _id', fields: [
     ['kind', "'File' | 'Snippet'", ['req'], 'enum'],
     ['target', 'ObjectId', ['fk', 'req'], 'refPath: attachments.kind'],
   ]},
-  Snippet: { x: 1200, y: 120, hue: 30, sub: 'collection', fields: [
+  Snippet: { x: 2040, y: 624, hue: 30, sub: 'collection', fields: [
     ID,
     ['title', 'String', ['req'], 'trim · max 100'],
-    ['content', 'String', ['req'], 'Plain text stored in Mongo'],
+    ['content', 'String', ['req'], 'Plain text stored in Mongo · max 100,000'],
     ['language', 'String', ['req'], 'trim · lowercase'],
     ['uploadedBy', 'ObjectId → User', ['fk', 'req']],
     ['conversationId', 'ObjectId → Conversation', ['fk', 'req'], 'indexed'],
     ['tags', '[ObjectId → Tag]', ['fk']],
     ...TS,
   ]},
-  File: { x: 2400, y: 0, hue: 345, sub: 'collection', fields: [
+  File: { x: 1080, y: 408, hue: 345, sub: 'collection', fields: [
     ID,
     ['title', 'String', ['req'], 'trim · max 255'],
-    ['url', 'String', ['req'], 'Content lives in external storage; Mongo holds URL + metadata'],
-    ['mimeType', 'String', ['req']],
-    ['size', 'Number', ['req'], 'min 0'],
+    ['url', 'String', ['req'], 'Must be a URL. Content lives in external storage; Mongo holds URL + metadata'],
+    ['mimeType', 'String', ['req'], 'validator.isMimeType'],
+    ['size', 'Number', ['req'], 'whole number of bytes · min 0'],
     ['uploadedBy', 'ObjectId → User', ['fk', 'req']],
     ['conversationId', 'ObjectId → Conversation', ['fk', 'req'], 'indexed'],
     ['tags', '[ObjectId → Tag]', ['fk']],
     ...TS,
   ]},
-  Tag: { x: 1800, y: 120, hue: 190, sub: 'collection', fields: [
+  Tag: { x: 1560, y: 504, hue: 190, sub: 'collection', fields: [
     ID,
     ['conversationId', 'ObjectId → Conversation', ['fk', 'req'], 'Compound unique index (conversationId, name)'],
     ['name', 'String', ['req'], 'trim · max 30 · unique within a conversation'],
     ['colour', 'String', ['req'], 'Hex colour · validator.isHexColor'],
     ...TS,
+  ]},
+  RefreshToken: { x: 120, y: 288, hue: 100, sub: 'collection', fields: [
+    ['_id', 'ObjectId', ['pk'], 'Auto-generated · used as the jti claim of the refresh token'],
+    ['userId', 'ObjectId → User', ['fk', 'req'], 'indexed'],
+    ['expiresAt', 'Date', ['req'], 'TTL index: MongoDB deletes the document after this time (7 days)'],
   ]},
 };
 
@@ -216,7 +228,10 @@ const RELS = [
   { from: 'Mention', field: 'target', to: 'Snippet', sc: '*', tc: '1', kind: 'poly', desc: 'Mention.target → Snippet\nwhen kind = "Snippet"' },
   { from: 'Attachment', field: 'target', to: 'File', sc: '*', tc: '1', kind: 'poly', desc: 'Attachment.target → File\nwhen kind = "File"' },
   { from: 'Attachment', field: 'target', to: 'Snippet', sc: '*', tc: '1', kind: 'poly', desc: 'Attachment.target → Snippet\nwhen kind = "Snippet"' },
-  { from: 'Conversation', field: 'members', to: 'User', sc: '*', tc: '*', kind: 'ref', desc: 'Conversation.members → User[]\nmany-to-many, members can be added or removed' },
+  { from: 'Conversation', field: 'owner', to: 'User', sc: '*', tc: '1', kind: 'ref', desc: 'Conversation.owner → User\none owner per conversation' },
+  { from: 'Conversation', field: 'members', to: 'Member', sc: '1', tc: '2..*', kind: 'embed', desc: 'Conversation embeds Member[]\nmembers can be added or removed' },
+  { from: 'Member', field: 'user', to: 'User', sc: '*', tc: '1', kind: 'ref', desc: 'Member.user → User' },
+  { from: 'RefreshToken', field: 'userId', to: 'User', sc: '*', tc: '1', kind: 'ref', desc: 'RefreshToken.userId → User\none per logged-in session' },
   { from: 'Snippet', field: 'uploadedBy', to: 'User', sc: '*', tc: '1', kind: 'ref', desc: 'Snippet.uploadedBy → User' },
   { from: 'Snippet', field: 'conversationId', to: 'Conversation', sc: '*', tc: '1', kind: 'ref', desc: 'Snippet.conversationId → Conversation' },
   { from: 'Snippet', field: 'tags', to: 'Tag', sc: '*', tc: '*', kind: 'ref', desc: 'Snippet.tags → Tag[]' },
@@ -292,7 +307,7 @@ function routeAll(rels) {
     return s;
   };
 
-  // goal: {ci, j0, j1, dirIn, idj}; returns {cost, cells} or null
+  // goal: {ci, j0, j1, dirIn, idj, taken}; returns {cost, cells} or null
   function search(si, sj, sdir, goal, bound) {
     gs.fill(Infinity); parent.fill(-1); hf = []; hs = [];
     const start = (sj * cols + si) * 4 + sdir;
@@ -303,7 +318,7 @@ function routeAll(rels) {
       if (f >= bound) return null;
       const s = pop();
       const dir = s & 3, cell = s >> 2, ci = cell % cols, cj = (cell / cols) | 0;
-      if (ci === goal.ci && cj >= goal.j0 && cj <= goal.j1 && dir === goal.dirIn) {
+      if (ci === goal.ci && cj >= goal.j0 && cj <= goal.j1 && dir === goal.dirIn && !goal.taken.has(cj)) {
         const cells = [];
         for (let t = s; t !== -1; t = parent[t]) cells.push(t >> 2);
         return { cost: gs[s], cells: cells.reverse() };
@@ -334,6 +349,18 @@ function routeAll(rels) {
     return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
   };
   const order = [...rels].sort((a, b) => dist(a) - dist(b));
+  // rows already used on each table edge, so arrowheads are kept at least 2 grid cells apart
+  const used = {};
+  const takenRows = (key) => used[key] || (used[key] = new Set());
+  const reserve = (key, y) => {
+    const j = Math.round((y - oy) / G);
+    for (let d = -1; d <= 1; d++) takenRows(key).add(j + d);
+  };
+  // a table that points at itself also keeps arrowheads clear of the rows its own lines start from
+  const selfRef = new Set(rels.filter((r) => r.from === r.to).map((r) => r.from));
+  for (const r of rels) {
+    if (selfRef.has(r.from)) for (const side of ['L', 'R']) reserve(r.from + side, fieldRowY(r.from, r.field));
+  }
 
   for (const r of order) {
     const a = boxes[r.from], b = boxes[r.to];
@@ -350,6 +377,7 @@ function routeAll(rels) {
         ci: Math.round((gx - ox) / G), dirIn: tSide === 'L' ? 0 : 1,
         j0: Math.round((b.y + G - oy) / G), j1: Math.round((b.y + b.h - G - oy) / G),
         idj: Math.round((idY - oy) / G),
+        taken: takenRows(r.to + tSide),
       };
       const res = search(Math.round((sx - ox) / G), Math.round((ay - oy) / G), sSide === 'R' ? 0 : 1, goal, best ? best.cost : Infinity);
       if (res && (!best || res.cost < best.cost)) best = { ...res, sSide, tSide, ax, txEdge };
@@ -364,6 +392,8 @@ function routeAll(rels) {
       }
     }
     const last = pts[pts.length - 1];
+    reserve(r.from + best.sSide, ay);
+    reserve(r.to + best.tSide, last[1]);
     const poly = [[best.ax, ay], ...pts, [best.txEdge, last[1]]];
     // drop collinear points
     const out = [poly[0]];
@@ -394,11 +424,12 @@ const el = (tag, attrs = {}, parent) => {
 /* ---------- Build tables ---------- */
 for (const [name, e] of Object.entries(ENTITIES)) {
   const h = height(e);
-  const g = el('g', { class: 'entity' + (e.embedded ? ' embedded' : ''), 'data-name': name }, entG);
+  const banner = `hsl(${e.hue} 55% 42%)`;
+  const g = el('g', { class: 'entity' + (e.embedded ? ' embedded' : ''), 'data-name': name, style: `--banner: ${banner}` }, entG);
   e.g = g;
   el('rect', { class: 'box', width: W, height: h, rx: 10 }, g);
   el('path', { d: `M0 ${HEAD} V10 a10 10 0 0 1 10 -10 H${W - 10} a10 10 0 0 1 10 10 V${HEAD} Z`,
-    fill: `hsl(${e.hue} 55% 42%)` }, g);
+    fill: banner }, g);
   el('text', { class: 'title', x: 14, y: 18 }, g).textContent = name;
   el('text', { class: 'sub', x: 14, y: 30 }, g).textContent = e.sub;
   e.fields.forEach((f, i) => {
@@ -414,6 +445,8 @@ for (const [name, e] of Object.entries(ENTITIES)) {
     if (flags.includes('req')) el('tspan', { class: 'req', dx: 3 }, nm).textContent = '*';
     el('text', { class: 'type', x: W - 12, y: y + 17, 'text-anchor': 'end' }, row).textContent = f[1];
   });
+  // drawn last so the border sits on top of the banner
+  el('rect', { class: 'outline', width: W, height: h, rx: 10 }, g);
 }
 
 /* ---------- Relationship elements ---------- */

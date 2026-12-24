@@ -37,12 +37,13 @@ I have used generative AI for discussion of good practices and approaches to pro
 
 ## Data Model (MongoDB)
 
-Collections: `User`, `Conversation`, `Message`, `Tag`, `File`, `Snippet`
+Collections: `User`, `Conversation`, `Message`, `Tag`, `File`, `Snippet`, `RefreshToken`
 
 - **Snippet and File are separate collections**, not merged. Despite surface similarity, they differ in storage (Snippet content is plain text in Mongo; File content lives in external storage, Mongo just holds the URL/metadata), required fields, and rendering.
 - **Conversation has no `type` field** — DM vs. group is inferred from member count if ever needed for UI filtering, not stored.
 - **Reactions are embedded** directly on Message.
-- **Members, author, tags, and mentions are referenced** by ID, not embedded to avoid duplicating data across many documents.
+- **Users, tags, and mention targets are referenced** by ID, not copied, to avoid duplicating data across many documents.
+- **Members are embedded** on Conversation, because each entry carries a role that only applies to that conversation.
 
 An interactive, zoomable ER diagram made by ai of these collections for reference is in [`backend/er-diagram.html`](backend/er-diagram.html). Just open it in a browser.
 
@@ -57,11 +58,14 @@ An interactive, zoomable ER diagram made by ai of these collections for referenc
 
 ### Conversation
 
-| Field     | Type              |
-| --------- | ----------------- |
-| `members` | [ObjectId → User] |
-| `title`   | String            |
-| `icon`    | String            |
+| Field     | Type            |
+| --------- | --------------- |
+| `owner`   | ObjectId → User |
+| `members` | [Member]        |
+| `title`   | String          |
+| `icon`    | String          |
+
+**Member** (embedded in Conversation, no `_id`): `user` (ObjectId → User, required) and `role` (`'admin'` \| `'member'`, defaults to `'member'`). A conversation needs at least two members, and the `owner` must be one of them.
 
 ### Message
 
@@ -72,9 +76,12 @@ An interactive, zoomable ER diagram made by ai of these collections for referenc
 | `conversationId` | ObjectId → Conversation |
 | `repliedTo`      | ObjectId → Message      |
 | `edited`         | Boolean                 |
+| `deleted`        | Boolean                 |
 | `reactions`      | [Reaction]              |
 | `mentions`       | [Mention]               |
 | `attachments`    | [Attachment]            |
+
+`content` is required only when a message has no attachments. `deleted` marks a tombstone delete, so the message stays in place for replies.
 
 **Reaction** (embedded in Message): `emoji` (String, required) and `users` ([ObjectId → User]).
 
@@ -114,6 +121,15 @@ An interactive, zoomable ER diagram made by ai of these collections for referenc
 | `colour`         | String                  |
 
 `(conversationId, name)` has a unique compound index, so tag names are unique within a conversation.
+
+### RefreshToken
+
+| Field       | Type            |
+| ----------- | --------------- |
+| `userId`    | ObjectId → User |
+| `expiresAt` | Date            |
+
+One document per logged-in session. Its `_id` is the `jti` claim inside that session's refresh token, so deleting the document revokes the token. MongoDB removes expired documents through a TTL index on `expiresAt`.
 
 ## Planned V2+ / stretch goals
 
