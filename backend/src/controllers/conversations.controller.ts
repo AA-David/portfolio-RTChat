@@ -39,7 +39,7 @@ export const transferOwnership: RequestHandler = async (req, res) => {
     if (!newOwners)
         throw new AppError(
             'Must give at least 1 new owner-conversation pair',
-            401,
+            400,
         );
     res.status(200).json(
         await conversationsService.transferOwnership(req.user!.id, newOwners),
