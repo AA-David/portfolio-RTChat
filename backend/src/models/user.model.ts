@@ -7,6 +7,7 @@ interface IUser {
     email: string;
     password: string;
     pfp: string;
+    deletedAt: Date;
 }
 
 interface IUserMethods {
@@ -32,7 +33,6 @@ const UserSchema = new mongoose.Schema<IUser, UserModel, IUserMethods>(
         email: {
             type: String,
             required: true,
-            unique: true,
             lowercase: true,
             trim: true,
             validate: [validator.isEmail, 'Please provide a valid email'],
@@ -51,6 +51,10 @@ const UserSchema = new mongoose.Schema<IUser, UserModel, IUserMethods>(
                 'Please provide a valid profile picture URL',
             ],
         },
+        deletedAt: {
+            type: Date,
+            required: false,
+        },
     },
     { timestamps: true },
 );
@@ -65,6 +69,11 @@ UserSchema.methods.comparePassword = async function comparePassword(
 ): Promise<boolean> {
     return bcrypt.compare(candidate, this.password);
 };
+
+UserSchema.index(
+    { email: 1 },
+    { unique: true, partialFilterExpression: { email: { $exists: true } } },
+);
 
 const User = mongoose.model<IUser, UserModel>('User', UserSchema);
 export default User;

@@ -21,6 +21,7 @@ const MemberSchema = new mongoose.Schema<IMember>(
             type: mongoose.Schema.Types.ObjectId,
             ref: 'User',
             required: true,
+            index: true,
         },
         role: {
             type: String,
@@ -40,6 +41,7 @@ const ConversationSchema = new mongoose.Schema(
             type: mongoose.Schema.Types.ObjectId,
             ref: 'User',
             required: true,
+            index: true,
         },
         members: {
             type: [MemberSchema],
@@ -77,11 +79,6 @@ ConversationSchema.path('members').validate((members: IMember[]) => {
     const ids = members.map((m) => String(m.user));
     return new Set(ids).size === ids.length;
 }, 'A user can only be a member once');
-
-ConversationSchema.path('members').validate(
-    (members: unknown[]) => members.length >= 2,
-    'A conversation needs at least two members',
-);
 
 const Conversation = mongoose.model('Conversation', ConversationSchema);
 export default Conversation;

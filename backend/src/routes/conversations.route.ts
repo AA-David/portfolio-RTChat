@@ -30,10 +30,10 @@ router.patch('/:conversationId', updateConversation);
 router.delete('/:conversationId', deleteConversation);
 
 router.post('/:conversationId/members', addMember);
-router.patch('/:conversationId/owner', transferOwnership);
 router.delete('/:conversationId/members/me', leaveConversation);
 router.patch('/:conversationId/members/:userId', updateMember);
 router.delete('/:conversationId/members/:userId', removeMember);
+router.patch('/', transferOwnership);
 
 router.get('/:conversationId/messages', getMessages);
 router.post('/:conversationId/messages', createMessage);
