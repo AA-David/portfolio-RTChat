@@ -44,8 +44,9 @@ export const login: RequestHandler = async (req, res) => {
         ...(isNonEmptyString(email) ? [{ email }] : []),
         ...(isNonEmptyString(handle) ? [{ handle }] : []),
     ];
+
     const user = await User.findOne({ $or: identifiers }).select('+password');
-    if (!user || !(await user.comparePassword(password))) {
+    if (!user || user.deletedAt || !(await user.comparePassword(password))) {
         throw new AppError('Invalid credentials', 401);
     }
 

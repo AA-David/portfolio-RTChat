@@ -1,5 +1,7 @@
 import express, { type RequestHandler } from 'express';
 import Conversation from '../models/conversation.model.js';
+import * as conversationsService from '../services/conversations.service.js';
+import { AppError } from '../utils/AppError.js';
 
 // @desc Get one specific conversation
 // @route GET /api/conversations/:conversationId
@@ -26,10 +28,23 @@ export const updateConversation: RequestHandler = (req, res) => {};
 // @access Owner
 export const updateMember: RequestHandler = (req, res) => {};
 
-// @desc Transfer ownership of conversation
-// @route PATCH /api/conversations/:conversationId/owner
+// @desc Transfer ownership of conversation(s)
+// @route PATCH /api/conversations
 // @access Owner
-export const transferOwnership: RequestHandler = (req, res) => {};
+export const transferOwnership: RequestHandler = async (req, res) => {
+    const {
+        newOwners,
+    }: { newOwners: { conversationId: string; memberId: string }[] } =
+        req.body ?? {};
+    if (!newOwners)
+        throw new AppError(
+            'Must give at least 1 new owner-conversation pair',
+            400,
+        );
+    res.status(200).json(
+        await conversationsService.transferOwnership(req.user!.id, newOwners),
+    );
+};
 
 // @desc Delete a conversation
 // @route DELETE /api/conversations/:conversationId

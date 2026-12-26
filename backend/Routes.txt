@@ -19,7 +19,7 @@ POST    /messages/:messageId/reactions                  Member                ad
 
 PATCH   /conversations/:conversationId                  Owner                 edit conversation (title, icon)
 PATCH   /conversations/:conversationId/members/:userId  Owner                 edit member (role)
-PATCH   /conversations/:conversationId/owner            Owner                 transfer ownership of conversation
+PATCH   /conversations                                  Owner                 transfer ownership of one or more conversations (body: {newOwners: [{conversationId, memberId}]})
 PATCH   /files/:fileId                                  Owner, Admin, Author  edit file (title, tags)
 PATCH   /snippets/:snippetId                            Owner, Admin, Author  edit snippet (title, content, language, tags)
 PATCH   /messages/:messageId                            Author                edit message (content)
@@ -43,4 +43,13 @@ GET     /users/me/conversations                         Self                  us
 
 POST    /conversations                                  Self                  create a conversation
 
-DELETE  /users/me                                       Self                  delete my account
+POST    /users/me/delete                                Self                  delete my account (body: {newOwners}, one per owned conversation that has other members)
+
+
+Auth (no /api prefix; all other routes start with /api)
+METHOD |PATH                                           |WHO                  |DESCRIPTION
+----------------------------------------------------------------------------------------------------------------
+POST    /auth/register                                  Public                create an account (body: {handle, email, password})
+POST    /auth/login                                     Public                log in (body: {handle or email, password})
+POST    /auth/logout                                    Public                log out, revoke this session's refresh token
+POST    /auth/refresh                                   Refresh cookie        new access token and rotated refresh cookie
